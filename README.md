@@ -873,7 +873,10 @@ login user). Then the readiness probes gate `limactl start`.
    (`limactl shell <name> <cmd>`) also gets `DOCKER_HOST`, `DEV_VM`,
    `DEV_VM_NAME` and `~/.cargo/bin` on `PATH`.
 9. **`mise-system.sh`** — if mise is missing, installs it from its apt repo.
-10. **`neovim-system.sh`** — if any part is missing, installs `curl` and the
+10. **`rex-system.sh`** — if the repo or rex is missing, installs rex from
+   its apt repo. A pin at priority 1001 makes that repo win over any other
+   origin.
+11. **`neovim-system.sh`** — if any part is missing, installs `curl` and the
    plugin build toolchain that the tarball does not ship. That toolchain is
    `tree-sitter-cli` and `build-essential` for `nvim-treesitter` parsers, and
    `luarocks` with `luajit` for Lua rocks. Then, only if `/usr/local/bin/nvim`
@@ -883,48 +886,48 @@ login user). Then the readiness probes gate `limactl start`.
    `/usr/local/bin/nvim`. The same installer is also the upgrade path, so the
    first boot and a later `sudo /usr/local/lib/dev-vm/install-neovim` share
    one code path.
-10. **`packages-system.sh`** — installs the rest of the toolchain from the
+12. **`packages-system.sh`** — installs the rest of the toolchain from the
    Ubuntu archive. These are the packages that need no third-party repo:
    `tig`, `postgresql` with `libpq-dev`, and `libnss3-tools` (`certutil`, to
    trust a local CA). If all of them are installed, the script skips all its
    work.
-11. **`ghostty-terminfo-system.sh`** — decodes the staged `xterm-ghostty`
+13. **`ghostty-terminfo-system.sh`** — decodes the staged `xterm-ghostty`
    terminfo dump and compiles it with `tic -x` into `/usr/share/terminfo`. If
    the image has no `tic`, it installs `ncurses-bin` first. If the staged file
    is empty, the script is a no-op (see [ghostty terminfo](#ghostty-terminfo)).
-12. **`no-auto-upgrades-system.sh`** — masks `apt-daily.timer`,
+14. **`no-auto-upgrades-system.sh`** — masks `apt-daily.timer`,
    `apt-daily-upgrade.timer`, their services and `unattended-upgrades.service`.
    Thus the stock automatic upgrades of Ubuntu never start. The matching
    `APT::Periodic` zeros come in the data file above (see
    [upgrading the guest](#upgrading-the-guest)).
-13. **`ssh-known-hosts.sh`** — writes `~/.ssh/known_hosts` again from live
+15. **`ssh-known-hosts.sh`** — writes `~/.ssh/known_hosts` again from live
    `ssh-keyscan github.com` output.
-14. **`ssh-config-user.sh`** — creates `~/.ssh/config.d` and installs the
+16. **`ssh-config-user.sh`** — creates `~/.ssh/config.d` and installs the
    staged GitHub stanza as `10-github.conf`. It does not touch
    `~/.ssh/config` (see [GitHub SSH key](#github-ssh-key)).
-15. **`omz-user.sh`** — installs oh-my-zsh. If `~/.oh-my-zsh` exists, it skips
+17. **`omz-user.sh`** — installs oh-my-zsh. If `~/.oh-my-zsh` exists, it skips
    the install.
-16. **`dotfiles.sh`** — clones the bare repo to `~/.dotfiles` and checks it out
+18. **`dotfiles.sh`** — clones the bare repo to `~/.dotfiles` and checks it out
    over `$HOME`. Files that the checkout overwrites move to
    `~/tmp/config-backup`. Without `DOTFILES_REPO`, it is a no-op. The repo
    owns `~/.ssh/config`, so it also has the job to include the drop-ins above.
-17. **`docker-user.sh`** — runs `dockerd-rootless-setuptool.sh install`, then
+19. **`docker-user.sh`** — runs `dockerd-rootless-setuptool.sh install`, then
    selects the `rootless` context. It does not configure the network. The
    daemon uses `slirp4netns` + the `builtin` port driver by default, because
    `docker-system.sh` installed the `slirp4netns` package (see
    [publishing ports](#publishing-ports)).
-18. **`mise-user.sh`** — activates mise in `~/.zshrc`, unless the oh-my-zsh
+20. **`mise-user.sh`** — activates mise in `~/.zshrc`, unless the oh-my-zsh
    mise plugin already does it. Then it runs `mise trust --all` and
    `mise install`.
-19. **`rust-user.sh`** — installs the Rust toolchain with rustup
+21. **`rust-user.sh`** — installs the Rust toolchain with rustup
    (`--profile minimal`, stable), unless `~/.cargo/bin/cargo` is already
    there (see [Rust toolchain](#rust-toolchain)).
-20. **`mkcert-user.sh`** — installs the staged root CA pair into the guest
+22. **`mkcert-user.sh`** — installs the staged root CA pair into the guest
    CAROOT. That is `~/.local/share/mkcert`, unless `CAROOT`/`XDG_DATA_HOME`
    gives a different path. It runs after mise, so `mkcert -CAROOT` can give
    the path itself. If the staged files are empty, it is a no-op (see
    [mkcert root CA](#mkcert-root-ca)).
-21. **`clone-user.sh`** — clones the repositories from the `clone` setting into
+23. **`clone-user.sh`** — clones the repositories from the `clone` setting into
    `<basedir>/<repo>`. It runs last, so the ssh key, `known_hosts` and git are
    all in place. `${HOME}` in `basedir` expands here, in the guest. The script
    skips an existing directory. It logs a failed clone and skips it. Neither
@@ -953,6 +956,7 @@ flowchart TD
         s1c["go-system.sh<br>install golang-go from the backports PPA"]
         s2["zsh-system.sh<br>install zsh, set login shell,<br>hook the profile.d files into /etc/zsh/zshenv"]
         s3["mise-system.sh<br>install mise from apt repo"]
+        s3b["rex-system.sh<br>install rex from its apt repo"]
         s4["neovim-system.sh<br>install neovim from the release tarball<br>+ tree-sitter-cli, build-essential,<br>luarocks and luajit"]
         s4b["packages-system.sh<br>tig, postgresql, libpq-dev,<br>libnss3-tools from the archive"]
         s4c["ghostty-terminfo-system.sh<br>tic -x the xterm-ghostty entry<br>into /usr/share/terminfo"]
@@ -977,7 +981,7 @@ flowchart TD
     end
 
     data --> system
-    s0 --> s0b --> s1 --> s1a --> s1b --> s1c --> s2 --> s3 --> s4 --> s4b --> s4c --> s5
+    s0 --> s0b --> s1 --> s1a --> s1b --> s1c --> s2 --> s3 --> s3b --> s4 --> s4b --> s4c --> s5
     system --> user
     u1 --> u1b --> u2 --> u3 --> u4 --> u5 --> u5r --> u5b --> u6
     user --> probes

@@ -195,6 +195,9 @@ provision:
       url: scripts/mise-system.sh
   - mode: system
     file:
+      url: scripts/rex-system.sh
+  - mode: system
+    file:
       url: scripts/neovim-system.sh
   - mode: system
     file:
